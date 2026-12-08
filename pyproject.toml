@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cloudhpc"
+dynamic = ["version"]
+description = "Python SDK for the cloudHPC API: upload cases, launch and monitor simulations, download results"
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "CFD FEA SERVICE SRL", email = "support@cloudhpc.cloud" }]
+requires-python = ">=3.8"
+dependencies = []
+keywords = ["cloudhpc", "hpc", "cfd", "fea", "openfoam", "fds", "simulation", "cloud"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering",
+]
+
+[project.urls]
+Homepage = "https://cloudhpc.cloud"
+Documentation = "https://docs.cloudhpc.cloud/API-v2/"
+Source = "https://github.com/CFD-FEA-SERVICE/cloudHPC-pythonSDK"
+Issues = "https://github.com/CFD-FEA-SERVICE/cloudHPC-pythonSDK/issues"
+
+[tool.setuptools.dynamic]
+version = { attr = "cloudhpc._version.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+cloudhpc = ["py.typed"]
