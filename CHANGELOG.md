@@ -20,3 +20,4 @@
 - One folder-name rule (`_names.check_folder`) for upload targets, launch
   folder/mesh and desktops; existing storage paths are never checked.
 - Repository: https://github.com/CFD-FEA-SERVICE/cloudHPC-pythonSDK (MIT).
+- CI: Python 3.8–3.14 installed with uv (any runner image), fail-fast off, build check.
