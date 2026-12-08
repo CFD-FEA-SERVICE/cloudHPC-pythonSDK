@@ -20,7 +20,11 @@ launch and monitor simulations, download the results.
 
 ## Install
 
-The package is not on PyPI yet. Install it from GitHub:
+```bash
+pip install cloudhpc
+```
+
+To try changes not yet released, install from GitHub:
 
 ```bash
 pip install git+https://github.com/CFD-FEA-SERVICE/cloudHPC-pythonSDK

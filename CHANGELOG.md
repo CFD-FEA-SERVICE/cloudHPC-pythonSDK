@@ -1,6 +1,9 @@
 # Changelog
 
-## 0.1.0 — unreleased
+## Unreleased
+- README: `pip install cloudhpc` (published on PyPI); GitHub install kept for unreleased changes.
+
+## 0.1.0
 - Catalogue: vCPU, RAM types, scripts, `catalog()`, `check_key()` (view-ram).
 - Simulations: launch (mesh, regular, optional validation), get (short/full view),
   list (newest first, filters, limit), stop (soft/hard, active check), sync, wait
