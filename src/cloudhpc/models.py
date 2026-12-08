@@ -166,9 +166,9 @@ class StorageItem:
 
     @property
     def is_dir(self) -> bool:
-        t = self.raw.get("type")
-        if t in ("dir", "file"):
-            return t == "dir"
+        t = str(self.raw.get("type") or "").lower()
+        if t in ("dir", "folder", "directory", "file"):
+            return t != "file"
         return self.name.endswith("/")
 
     @property

@@ -373,12 +373,34 @@ class TestStorage(Base):
         with self.assertRaisesRegex(NotFoundError, "Folder 'projects/nope' not found"):
             self.c.storage.list("projects/nope")
 
+    def test_folder_resolved_with_view_by_path(self):
+        st = self.srv.state
+        for n in range(6):                       # a root with several pages
+            st.add_file(f"other{n}/x", b"")
+        st.add_file("blog-freecad-addon/cfd-duct-mesh/FDS.tar.gz", b"r")
+        st.log.clear()
+        res = self.c.storage.results("blog-freecad-addon/cfd-duct-mesh")
+        self.assertEqual([r.basename for r in res], ["FDS.tar.gz"])
+        calls = self.api_calls()
+        self.assertEqual(calls[0], ("POST", "/api/v2/storage/view-by-path"))
+        self.assertFalse(any(p.startswith("/api/v2/storage/index/name/asc/")
+                             and "parent_id" not in p for _, p in calls))   # no root walk
+        # view-by-path + the folder pages (1 full + the end-of-listing page)
+        self.assertEqual(len(calls), 1 + 2)
+
+    def test_file_path_is_not_a_folder(self):
+        self.srv.state.add_file("RUN/FDS.tar.gz", b"r")
+        with self.assertRaisesRegex(NotFoundError, "Folder 'RUN/FDS.tar.gz' not found"):
+            self.c.storage.list("RUN/FDS.tar.gz")
+
     def test_stale_index_refresh_and_retry(self):
         st = self.srv.state
         st.cache_on_upload = True              # new items invisible until delete-cache
-        st.add_file("NEW/FDS.tar.gz", b"r")
+        st.add_file("NEW/FDS.tar.gz", b"r")    # view-by-path misses too: walk + refresh
         self.assertEqual([i.basename for i in self.c.storage.list("NEW")], ["FDS.tar.gz"])
         self.assertEqual(st.cache_refreshes, 1)
+        calls = [p for _, p in self.api_calls()]
+        self.assertEqual(calls[0], "/api/v2/storage/view-by-path")
 
     def test_no_storage_ids_in_public_api(self):
         self.srv.state.add_file("R/a", b"1")
@@ -520,6 +542,23 @@ class TestSimulations(Base):
         self.srv.state.sims[a]["status"] = 50
         with self.assertRaisesRegex(CloudHPCError, "nothing to stop"):
             self.c.simulations.stop(a)
+
+    def test_stop_verify(self):
+        a = self.c.simulations.launch(cpu=2, ram="highcpu", script="fds6.9.1", folder="V")
+        self.srv.state.log.clear()
+        self.assertTrue(self.c.simulations.stop(a, check=False, verify=True))
+        calls = self.api_calls()
+        self.assertEqual(calls[0], ("PUT", f"/api/v2/simulation/stop/{a}"))
+        self.assertEqual(calls[1], ("GET", f"/api/v2/simulation/view-short/{a}"))
+        self.assertEqual(len(calls), 2)          # stop + one status check
+        b = self.c.simulations.launch(cpu=2, ram="highcpu", script="fds6.9.1", folder="W")
+        self.srv.state.sims[b]["_ignore_stop"] = True
+        with self.assertRaisesRegex(CloudHPCError, "Stop sent, but"):
+            self.c.simulations.stop(b, soft=False, check=False, verify=True,
+                                    verify_timeout=20, verify_poll=5)
+        self.assertEqual(self.srv.state.sims[b]["_signal"], "SIGINT")
+        polls = [p for _, p in self.api_calls() if p.endswith(f"/view-short/{b}")]
+        self.assertEqual(len(polls), 5)          # 20 s / 5 s + 1 checks, then error
 
     def test_sync(self):
         sid = self.c.simulations.launch(cpu=2, ram="highcpu", script="fds6.9.1", folder="S")

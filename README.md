@@ -103,6 +103,9 @@ c.simulations.get(sid)                # short view
 c.simulations.get(sid, full=True)     # + output and logs
 c.simulations.list(active=True, limit=10)   # newest first
 c.simulations.stop(sid)               # soft (SIGTSTP); soft=False -> hard (SIGINT)
+c.simulations.stop(sid, check=False, verify=True)
+#   check:  status read *before* (skip it when you already know the run is active)
+#   verify: status polled *after* until stopping/stopped (verify_timeout=60, verify_poll=5)
 c.simulations.sync(sid)               # upload partial results / apply _push/
 c.simulations.wait(sid, poll=60, timeout=None)
 c.simulations.resume(sid)             # same script, cpu, ram, folder, mesh, instance
@@ -185,9 +188,10 @@ whose body may be `bytes` or a file-like object; network failures are raised as
 
 - paged listings stop at an empty page, at a page with only items already seen
   (the API may repeat a page) or after 50 pages;
-- a folder path is resolved by walking the tree from the root; the storage index
-  is cached on the server, so on "not found" the cache is refreshed once and the
-  walk retried;
+- a folder path is resolved with one `view-by-path` call (a path to a file is
+  never taken as a folder); only if that misses, the tree is walked from the root,
+  and since the storage index is cached on the server, on "not found" the cache is
+  refreshed once and the walk retried;
 - `view-url` is retried until `mediaLink` appears;
 - `delete-bulk` is sent with one id per request (more ids fail today);
 - the storage cache is refreshed after uploads and deletions.
@@ -214,7 +218,7 @@ for the opt-in levels (read-only, storage, launch).
 | `simulations.stop()` | `PUT /simulation/stop/{id}` |
 | `simulations.sync()` | `PUT /simulation/sync/{id}` |
 | `storage.upload_*()` | `POST /storage/upload-url` + PUT signed URL + `DELETE /user/delete-cache` |
-| `storage.list()` / `results()` | `GET /storage/index/name/asc/{page}`, `.../parent_id/{id}/{page}` |
+| `storage.list()` / `results()` | `POST /storage/view-by-path` (folder) + `GET /storage/index/name/asc/parent_id/{id}/{page}`; root: `GET /storage/index/name/asc/{page}` |
 | `storage.download*()` / `read_text()` / `exists()` | `POST /storage/view-by-path` + `GET /storage/view-url/{id}` |
 | `storage.delete()` | `POST /storage/view-by-path` + `DELETE /storage/delete-bulk` |
 

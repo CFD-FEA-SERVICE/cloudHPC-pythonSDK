@@ -95,10 +95,18 @@ class Simulations:
         return out
 
     # ----------------------------------------------------------------- control
-    def stop(self, sim_id: int, *, soft: bool = True, check: bool = True) -> bool:
+    def stop(self, sim_id: int, *, soft: bool = True, check: bool = True,
+             verify: bool = False, verify_timeout: float = 60,
+             verify_poll: float = 5) -> bool:
         """Soft stop (SIGTSTP: the solver stops cleanly, results saved) or hard
-        stop (SIGINT: immediate). check=True verifies first that the run is
-        active (one extra call). Remote desktops are stopped the same way."""
+        stop (SIGINT: immediate). Remote desktops are stopped the same way.
+
+        check=True verifies *before* that the run is active (one extra call);
+        pass check=False when the status is already known (e.g. a GUI panel).
+        verify=True verifies *after* that the platform took the signal: it polls
+        the status every ``verify_poll`` s until it is no longer pending/running
+        (stopping, stopped, completed or error), and raises CloudHPCError if that
+        does not happen within ``verify_timeout`` s. Each poll is one API call."""
         if check:
             sim = self.get(sim_id)
             if not sim.is_active:
@@ -106,7 +114,23 @@ class Simulations:
                     f"Simulation {sim_id} is {sim.status_name}: nothing to stop")
         self._t.request("PUT", f"/simulation/stop/{int(sim_id)}",
                         {"signal": "SIGTSTP" if soft else "SIGINT"})
+        if verify:
+            self._verify_stopping(sim_id, verify_timeout, max(1.0, float(verify_poll)))
         return True
+
+    def _verify_stopping(self, sim_id: int, timeout: float, poll: float) -> Simulation:
+        # a bounded number of checks (not a clock): a stalled stop can never use
+        # more than timeout/poll + 1 calls of the rate limit
+        checks = max(1, int(timeout // poll) + 1)
+        for i in range(checks):
+            sim = self.get(sim_id)
+            if sim.status not in (Status.PENDING, Status.RUNNING):
+                return sim
+            if i < checks - 1:
+                self._t._sleep(poll)
+        raise errors.CloudHPCError(
+            f"Stop sent, but simulation {sim_id} is still {sim.status_name} after "
+            f"{timeout:.0f} s: check it on the platform", payload=sim.raw)
 
     def sync(self, sim_id: int) -> bool:
         """Ask the running machine to upload its current files to the storage

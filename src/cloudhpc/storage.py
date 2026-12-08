@@ -28,6 +28,7 @@ DELETE_BATCH = 1                  # delete-bulk fails today with more than one i
 RESULT_EXTENSIONS = (".tar.gz", ".rmed", ".frd")
 NOT_RESULTS = ("upload.tar.gz",)
 NOT_RESULT_PREFIXES = ("CloudHPC-massive-files",)
+DIR_TYPES = ("dir", "folder", "directory")   # "type" of a folder in view-by-path
 
 PathRef = Union[str, StorageItem]  # storage path; a StorageItem stands for its path
 
@@ -173,8 +174,20 @@ class Storage:
         return fid
 
     def _folder_id(self, folder: str) -> int:
-        """Folder id by walking the tree from the root. The index is cached on the
-        server: on 'not found' refresh the cache once and retry."""
+        """Folder id from its path: view-by-path (one call); if that misses, walk
+        the tree from the root, refreshing the server index cache once.
+
+        view-by-path reads the same cached index, so a folder created moments ago
+        can be missing there: the walk + refresh() fallback still finds it. A path
+        that points to a file is never taken as a folder."""
+        try:
+            reply = self._t.request("POST", "/storage/view-by-path", {"path": folder},
+                                    idempotent=True)
+        except errors.NotFoundError:
+            reply = None
+        if (isinstance(reply, dict) and reply.get("id") not in (None, "")
+                and str(reply.get("type", "dir")).lower() in DIR_TYPES):
+            return int(reply["id"])
         fid = self._walk(folder)
         if fid is None:
             self.refresh()

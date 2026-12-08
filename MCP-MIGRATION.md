@@ -27,7 +27,7 @@ server") to the SDK. Section numbers refer to that document.
 | get_simulation | `simulations.get(id, full=include_log)` |
 | wait_for_simulation | `simulations.wait(id, poll, timeout)` (returns the full view) |
 | list_simulations | `simulations.list(status=, active=, limit=, max_pages=3)` |
-| stop_simulation | `simulations.stop(id, soft=, check=False)` (status already read) |
+| stop_simulation | `simulations.stop(id, soft=, check=False)` (status already read); `verify=True` to confirm it is stopping |
 | sync_simulation | `simulations.sync(id)` |
 | resume_simulation | FDS `.restart` check with `storage.list(folder)`, then `simulations.resume(id)` |
 | start_desktop / open_remote_desktop | `simulations.start_desktop(...)` / `simulations.desktop_url(id)` |

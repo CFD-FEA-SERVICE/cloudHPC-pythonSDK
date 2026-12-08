@@ -184,7 +184,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._ok(True)
         if method == "POST" and p == "/storage/view-by-path":
             path = data["path"]
-            it = next((i for i in st.items.values() if i["name"] == path), None)
+            it = next((i for i in st.items.values()
+                       if i["name"] == path and i["id"] not in st.uncached), None)
             if not it:
                 return self._err(200, f"{path} not found")
             return self._ok(st.public(it))
@@ -225,7 +226,8 @@ class Handler(BaseHTTPRequestHandler):
             s = st.sims.get(int(m.group(2)))
             if not s:
                 return self._err(200, "A technical problem has occurred, try again later.")
-            if m.group(1) == "view-short":   # advance: 20 -> 30 -> ... -> final
+            if m.group(1) == "view-short" and not s.get("_ignore_stop"):
+                # advance: 20 -> 30 -> ... -> final
                 s["_polls"] += 1
                 if s["status"] == 20:
                     s["status"] = 30
@@ -254,7 +256,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._ok(True)
             if data.get("signal") not in ("SIGINT", "SIGTSTP"):
                 return self._err(400, "bad signal")
-            s["status"], s["_final"], s["_signal"] = 40, 50, data["signal"]
+            s["_signal"] = data["signal"]
+            if not s.get("_ignore_stop"):
+                s["status"], s["_final"] = 40, 50
             return self._ok(True)
         return self._err(404, f"no route {method} {p}")
 

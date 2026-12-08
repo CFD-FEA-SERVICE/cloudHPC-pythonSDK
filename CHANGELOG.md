@@ -21,3 +21,8 @@
   folder/mesh and desktops; existing storage paths are never checked.
 - Repository: https://github.com/CFD-FEA-SERVICE/cloudHPC-pythonSDK (MIT).
 - CI: Python 3.8–3.14 installed with uv (any runner image), fail-fast off, build check.
+- Folder paths (`list(folder)`, `results(folder)`) are resolved with one
+  `view-by-path` call instead of listing the root; the walk from the root stays
+  as a fallback (with a cache refresh). On a real account: 0.4 s instead of 36 s.
+- `simulations.stop(..., verify=True)` checks after the signal that the run is
+  stopping/stopped (bounded number of polls), next to `check` (before).
