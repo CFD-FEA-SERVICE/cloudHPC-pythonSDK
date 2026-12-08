@@ -26,3 +26,4 @@
   as a fallback (with a cache refresh). On a real account: 0.4 s instead of 36 s.
 - `simulations.stop(..., verify=True)` checks after the signal that the run is
   stopping/stopped (bounded number of polls), next to `check` (before).
+- README: install from GitHub until the package is published on PyPI.

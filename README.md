@@ -20,9 +20,16 @@ launch and monitor simulations, download the results.
 
 ## Install
 
+The package is not on PyPI yet. Install it from GitHub:
+
 ```bash
-pip install cloudhpc
+pip install git+https://github.com/CFD-FEA-SERVICE/cloudHPC-pythonSDK
+# a specific tag, branch or commit:
+pip install "git+https://github.com/CFD-FEA-SERVICE/cloudHPC-pythonSDK@<ref>"
 ```
+
+It has no dependencies, so inside an embedded Python (FreeCAD, Blender, ...) you
+can also copy the `src/cloudhpc` folder next to your code.
 
 Source: https://github.com/CFD-FEA-SERVICE/cloudHPC-pythonSDK
 
