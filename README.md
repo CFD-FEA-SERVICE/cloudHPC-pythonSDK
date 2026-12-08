@@ -96,7 +96,7 @@ c.storage.list("projects/case_01")         # content, by name (StorageItem)
 c.storage.exists("projects/case_01/FDS.tar.gz")
 c.storage.results("projects/case_01")      # result files, largest first
 c.storage.download_url("projects/case_01/FDS.tar.gz")
-c.storage.download("projects/case_01/FDS.tar.gz", "./results")
+c.storage.download("projects/case_01/FDS.tar.gz", "./results")   # wait=20 s for the link
 c.storage.read_text("case_01/system/controlDict")   # small files, 256 KB limit
 c.storage.delete(["projects/case_01", "old/run"])   # asynchronous on the platform
 # -> ["projects/case_01", "old/run"]; if some fail, PartialDeleteError:
@@ -141,7 +141,8 @@ c.request("GET", "/simulation/view-cpu")
 ### Folder names
 
 One rule for every folder the SDK creates or launches on (upload targets, the
-full `folder/filename` of an upload, `launch(folder, mesh)`, `start_desktop`):
+folder and any sub-folders of an upload's filename (the file name itself may
+contain spaces and brackets), `launch(folder, mesh)`, `start_desktop`):
 no empty, `.` or `..` components, no whitespace and none of `, ( ) ' $ ~ " # * ?`.
 A `ValueError` is raised before any call, so a case is never uploaded to a folder
 that cannot be launched. Paths of files already in the storage (download,

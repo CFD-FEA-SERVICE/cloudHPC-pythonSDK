@@ -12,7 +12,6 @@ import os
 import posixpath
 import shutil
 import tempfile
-import time
 from typing import Dict, Iterable, Iterator, List, Optional, Sequence, Union
 
 from . import errors
@@ -62,13 +61,20 @@ class Storage:
     # ------------------------------------------------------------------ upload
     @staticmethod
     def _target(folder: str, filename: str):
-        """Check an upload target: the folder and the full folder/filename path
-        follow the cloudHPC folder-name rule ('..' rejected, sub-folders allowed)."""
+        """Check an upload target. The folder, and any sub-folders inside
+        filename (e.g. ``_push/system/controlDict``), follow the cloudHPC
+        folder-name rule. The file name itself (last component) may contain
+        spaces or brackets: only empty, '.', '..', backslashes and control
+        characters are rejected."""
         folder = check_folder(folder)
         filename = (filename or "").strip().strip("/")
         if not filename:
             raise ValueError("filename is empty")
-        check_folder(f"{folder}/{filename}")
+        subdir, _, name = filename.rpartition("/")
+        if subdir:
+            check_folder(f"{folder}/{subdir}")   # sub-folders: same rule as folders
+        if name in (".", "..") or "\\" in name or any(ord(c) < 32 for c in name):
+            raise ValueError(f"File name '{name}' is not allowed")
         return folder, filename
 
     def upload_url(self, folder: str, filename: str, *, content_type: str = OCTET) -> str:
@@ -183,8 +189,11 @@ class Storage:
         try:
             reply = self._t.request("POST", "/storage/view-by-path", {"path": folder},
                                     idempotent=True)
-        except errors.NotFoundError:
-            reply = None
+        except (errors.AuthError, errors.RateLimitError, errors.BlockedError,
+                errors.NetworkError):
+            raise              # the walk would fail the same way: don't waste calls
+        except errors.CloudHPCError:
+            reply = None       # not found, generic error, 5xx...: fall back to the walk
         if (isinstance(reply, dict) and reply.get("id") not in (None, "")
                 and str(reply.get("type", "dir")).lower() in DIR_TYPES):
             return int(reply["id"])
@@ -231,27 +240,29 @@ class Storage:
         may be missing at first: retry every ``poll`` s up to ``wait`` s."""
         path = _path(path)
         fid = self._item_id(path)          # until /storage/view-url-path is online
-        t0 = time.monotonic()
-        while True:
+        # a bounded number of view-url calls: wait/poll + 1
+        tries = max(1, int(wait // max(poll, 0.1)) + 1)
+        for i in range(tries):
             reply = self._t.request("GET", f"/storage/view-url/{fid}")
             url = reply.get("mediaLink") if isinstance(reply, dict) else None
             if url:
                 return url
-            if time.monotonic() - t0 >= wait:
-                raise errors.CloudHPCError(f"Download link of '{path}' not ready, "
-                                           "try again in a minute",
-                                           path="/storage/view-url", payload=reply)
-            self._t._sleep(poll)
+            if i < tries - 1:
+                self._t._sleep(poll)
+        raise errors.CloudHPCError(f"Download link of '{path}' not ready after "
+                                   f"{wait:.0f} s, try again in a minute",
+                                   path="/storage/view-url", payload=reply)
 
     def download(self, path: PathRef, dest: str = ".", *,
-                 progress: Optional[ProgressCallback] = None) -> str:
+                 progress: Optional[ProgressCallback] = None, wait: float = 20) -> str:
         """Download a file given its storage path (e.g. ``RUN/FDS.tar.gz``).
         dest may be a folder (the storage file name is kept) or a file path.
+        ``wait``: seconds to wait for the download link (see download_url).
         Returns the local path."""
         path = _path(path)
         if os.path.isdir(dest):
             dest = os.path.join(dest, posixpath.basename(path))
-        url = self.download_url(path)
+        url = self.download_url(path, wait=wait)
         return self._t.get_file(url, dest, progress)
 
     def read_text(self, path: PathRef, *, max_bytes: int = TEXT_LIMIT,

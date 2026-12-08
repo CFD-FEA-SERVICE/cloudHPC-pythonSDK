@@ -27,3 +27,6 @@
 - `simulations.stop(..., verify=True)` checks after the signal that the run is
   stopping/stopped (bounded number of polls), next to `check` (before).
 - README: install from GitHub until the package is published on PyPI.
+- `storage.download(..., wait=)` passes the link wait time to `download_url()`.
+- Upload file names may contain spaces and brackets: the folder-name rule applies to the folder and to sub-folders inside filename only; '.', '..', '\' and control characters are rejected in the file name.
+- Folder lookup falls back to the tree walk on any API error from view-by-path (not only "not found"), except auth, rate-limit, firewall and network errors.

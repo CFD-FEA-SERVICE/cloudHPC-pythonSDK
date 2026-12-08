@@ -5,6 +5,7 @@ import asyncio
 import io
 import json
 import os
+import re
 import sys
 import tarfile
 import tempfile
@@ -314,11 +315,14 @@ class TestStorage(Base):
             self.c.storage.upload_file(__file__, "bad name")
         with self.assertRaises(ValueError):
             self.c.storage.upload_file(__file__, "  / ")
-        for bad in ("../x", "a/../../b", "x#y"):          # full target folder/filename
+        # sub-folders inside filename follow the folder rule
+        for bad in ("../x", "a/../../b", "x#y/file", "sub dir/file", "a/..", "a\\b", "a\x01b"):
             with self.assertRaises(ValueError, msg=bad):
                 self.c.storage.upload_bytes("x", "RUN", bad)
-        self.assertEqual(self.c.storage.upload_bytes("x", "RUN", "_push/system/controlDict"),
-                         "RUN/_push/system/controlDict")
+        # the file name itself may contain spaces and brackets
+        for ok in ("_push/system/controlDict", "geometry (v2).stl", "my case.fds",
+                   "RESU/run1/control_file"):
+            self.assertEqual(self.c.storage.upload_bytes("x", "RUN", ok), f"RUN/{ok}")
 
     def test_same_folder_rule_for_upload_and_launch(self):
         case = self.make_case("src_case")
@@ -388,6 +392,25 @@ class TestStorage(Base):
         # view-by-path + the folder pages (1 full + the end-of-listing page)
         self.assertEqual(len(calls), 1 + 2)
 
+    def test_folder_lookup_falls_back_on_generic_error(self):
+        st = self.srv.state
+        st.add_file("other/x", b"")
+        st.add_file("SIM/out/FDS.tar.gz", b"r")
+        st.faults.append((r"view-by-path", 200, {"errors": [
+            "A technical problem has occurred, try again later."]}, {}))
+        st.log.clear()
+        self.assertEqual([i.basename for i in self.c.storage.list("SIM/out")], ["FDS.tar.gz"])
+        root = [p for _, p in self.api_calls()
+                if re.fullmatch(r"/api/v2/storage/index/name/asc/\d+", p)]
+        self.assertTrue(root)                    # the walk from the root ran
+
+    def test_folder_lookup_auth_error_does_not_walk(self):
+        self.srv.state.add_file("SIM/out/FDS.tar.gz", b"r")
+        self.srv.state.log.clear()
+        with self.assertRaises(AuthError):
+            self.client("WRONG").storage.list("SIM/out")
+        self.assertFalse([p for _, p in self.api_calls() if "/storage/index/" in p])
+
     def test_file_path_is_not_a_folder(self):
         self.srv.state.add_file("RUN/FDS.tar.gz", b"r")
         with self.assertRaisesRegex(NotFoundError, "Folder 'RUN/FDS.tar.gz' not found"):
@@ -432,6 +455,18 @@ class TestStorage(Base):
         st.media_link_delay = 2
         self.assertIn("/dl/", self.c.storage.download_url("R/FDS.tar.gz"))
         self.assertEqual(self.sleeps, [2, 2])
+
+    def test_download_passes_wait(self):
+        st = self.srv.state
+        st.add_file("R/FDS.tar.gz", b"data")
+        st.media_link_delay = 3                 # link ready only at the 4th view-url
+        with self.assertRaisesRegex(CloudHPCError, "not ready"):
+            self.c.storage.download("R/FDS.tar.gz", self.tmp, wait=4)   # 2 retries
+        st.media_link_delay = 3
+        self.sleeps.clear()
+        out = self.c.storage.download("R/FDS.tar.gz", self.tmp, wait=60)
+        self.assertTrue(out.endswith("FDS.tar.gz"))
+        self.assertEqual(self.sleeps, [2, 2, 2])
 
     def test_download_missing(self):
         with self.assertRaisesRegex(NotFoundError, "deleted after 60 days"):
